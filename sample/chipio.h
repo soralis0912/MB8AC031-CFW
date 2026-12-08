@@ -69,15 +69,15 @@
 #define CHIPIO_REG_CHIPID   0x00080000u
 #define CHIPIO_REG_STATE    0x00082008u
 
-/* The one `dione` (MB86H5x) machine whose window rules have been measured:
- * a GV-M2TV.  Only this id gets them -- guessing from a generation would
- * let an unmeasured part be written with the wrong transfer size. */
-#define CHIPIO_DIONE_VID    0x04BBu
-#define CHIPIO_DIONE_PID    0x053Au
-
+/* The `dione` (MB86H5x) machines whose window rules have been measured:
+ * a GV-M2TV and a Sony torne CECH-ZD1 (word-aligned reads, one word per
+ * write, both measured on each).  Only these ids get them -- guessing from
+ * a generation would let an unmeasured part be written with the wrong
+ * transfer size. */
 static inline int chipio_is_dione(unsigned vid, unsigned pid)
 {
-    return vid == CHIPIO_DIONE_VID && pid == CHIPIO_DIONE_PID;
+    return (vid == 0x04BBu && pid == 0x053Au) ||    /* GV-M2TV */
+           (vid == 0x054Cu && pid == 0x04B2u);      /* torne   */
 }
 
 /* Where a frame goes on the selene loader (MB8AC031).
@@ -100,7 +100,7 @@ static inline int chipio_is_dione(unsigned vid, unsigned pid)
  * 0 for "the staging buffer". */
 static inline unsigned chipio_default_mbox(unsigned vid, unsigned pid)
 {
-    if (vid == CHIPIO_DIONE_VID && pid == CHIPIO_DIONE_PID)
+    if (chipio_is_dione(vid, pid))
         return 0x000C5000u;
     if (vid == CHIPIO_DT295_VID && pid == CHIPIO_DT295_PID)
         return CHIPIO_SELENE_MBOX;

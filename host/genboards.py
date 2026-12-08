@@ -179,6 +179,12 @@ def _ts(b):
     return b.get("ts") or {"in0": None, "in1": None, "evidence": "unknown"}
 
 
+def _fe(b):
+    """The row's dione front-end power entry, or "unknown" (fe_dione.c)."""
+    return b.get("fe_power") or {"sel": None, "dat": None, "reset": None,
+                                 "evidence": "unknown"}
+
+
 def _tri(v):
     return CARD_UNKNOWN if v is None else int(v)
 
@@ -238,6 +244,21 @@ def _check(d):
         if ts["evidence"] == "measured" and (ts.get("in0") is None or
                                              ts.get("in1") is None):
             raise SystemExit(f"{where}.ts: measured needs in0 and in1")
+        fe = _fe(b)
+        if fe.get("evidence") not in ("measured", "unknown"):
+            raise SystemExit(f"{where}.fe_power: measured or unknown only")
+        if fe["evidence"] == "measured":
+            if fe.get("sel") is None or fe.get("dat") is None:
+                raise SystemExit(f"{where}.fe_power: measured needs sel and"
+                                 " dat")
+            sel, dat = _num(fe["sel"]), _num(fe["dat"])
+            reset = _num(fe.get("reset"))
+            if max(sel, dat) > 0xFFFF:
+                raise SystemExit(f"{where}.fe_power: sel and dat are"
+                                 " half-words")
+            if reset & ~(sel & dat):
+                raise SystemExit(f"{where}.fe_power: reset must be a bit"
+                                 " of both sel and dat")
         bands = b.get("bands") or []
         if len(bands) > BAND_MAX:
             raise SystemExit(f"{where}.bands: at most {BAND_MAX}")
@@ -319,7 +340,10 @@ def row_source(d, bid):
     ts = _ts(b)
     c += ["    },",
           f"    0x{_num(ts.get('in0')):08x}u, 0x{_num(ts.get('in1')):08x}u,"
-          f" {EV[ts['evidence']]},",
+          f" {EV[ts['evidence']]},"]
+    fe = _fe(b)
+    c += [f"    0x{_num(fe.get('sel')):04x}u, 0x{_num(fe.get('dat')):04x}u,"
+          f" 0x{_num(fe.get('reset')):04x}u, {EV[fe['evidence']]},",
           "};", ""]
     return "\n".join(c)
 

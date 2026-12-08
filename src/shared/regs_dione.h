@@ -44,7 +44,13 @@
  * and 00 stop it).  The other bits either do not stick or change nothing.
  * 0x00D01044..0x00D0104C changed nothing in any form tried. */
 #define DN_TSIN_CTL     0x00d01000u
+/* 0x00D01004 bit26 (DN_TSIN_SERIAL).  A GV-M2TV streams with it set.  A
+ * torne with it set brings in an eighth of the bytes, none of them in step;
+ * with it clear the TS arrives whole (both measured).  An eighth fits a
+ * serial input (one bit per clock) against a parallel one; that reading is
+ * not confirmed.  Each board's value is its ts_in1. */
 #define DN_TSIN_004     0x00d01004u
+#define DN_TSIN_SERIAL  0x04000000u
 #define DN_TSIN_020     0x00d01020u
 #define DN_TSIN_RUN     0x00d01040u     /* 0x01000000 runs, 0 stops           */
 #define DN_TS_GATE      0x00f12788u     /* high half; 0 before the ring       */
@@ -90,12 +96,11 @@
  * (docs/i2c.md).
  *
  * Front-end power: two pin words, high half.  With both at 0 nothing on
- * the bus answers.  With these values the demodulator ACKed (measured).
+ * the bus answers.  Which bits power the front end is the board's
+ * (fe_power in config/devices/, fe_dione.c).
  */
 #define DN_FE_SEL       0x00f10014u     /* high half: direction / enable      */
 #define DN_FE_DAT       0x00f10018u     /* high half: levels                  */
-#define DN_FE_SEL_ON    0x02f4u
-#define DN_FE_DAT_ON    0x03ffu
 
 /* I2C pins: the high half-word of 0x00F10114, bit3:2 = 0b11, which is
  * word bit19:18.  selene boards use bit5:4 of the same half-word

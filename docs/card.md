@@ -2,8 +2,8 @@
 
 [`../src/main/card.c`](../src/main/card.c) の仕様です。
 エミュレータの検査（[`../tests/test_card.py`](../tests/test_card.py)）は通っています。
-GV-M2TV（`dione`）と PIX-DT295（`selene`）の実機で、このファームウェアの中から
-電源投入・ATR・T=1 の 1 往復・切断ができます（実測）。どちらも PC/SC のリーダーとして見えます。
+GV-M2TV・torne（`dione`）と PIX-DT295（`selene`）の実機で、このファームウェアの中から
+電源投入・ATR・T=1 の 1 往復・切断ができます（実測）。どれも PC/SC のリーダーとして見えます。
 
 目的は、機器のカード I/F を、PC から ISO 7816 のスマートカードリーダー（CCID / PC/SC）として
 見えるようにすることです。このファームウェアが受け持つのはカードの線とバイトの送受信までで、
@@ -18,11 +18,12 @@ T=1 のやり取り（順序番号・連鎖・待ち時間の延長）はホス�
 |---|---|
 | レジスタの番地と役 | GV-M2TV で実測（下の表）。PIX-DT295 も同じ番地 |
 | 電源投入の 3 段と切断 | GV-M2TV で実測。1 つずつ外して、要るものだけを残した（下の「電源投入」）。PIX-DT295 でも、この 3 段で ATR と S(IFS) が返る（実測） |
-| 極性 | GV-M2TV は 0、PIX-DT295 は 1。逆にすると ATR が 1 バイトも来ない |
+| 極性 | GV-M2TV は 0、PIX-DT295 と torne は 1。逆にすると ATR が 1 バイトも来ない |
 | ATR の後の速さの決め直し | GV-M2TV で実測。F/D を書き直すと T=1 が 1 往復する |
-| T=1 のブロックの送受信 | GV-M2TV・PIX-DT295 で実測。S(IFS) が 1 往復する |
+| T=1 のブロックの送受信 | GV-M2TV・PIX-DT295・torne で実測。S(IFS) が 1 往復する |
 | 挿抜の検出 | PIX-DT295 で実測。`CARD_EVENT` bit10 が挿さっている間 1、抜くと 0。電源を入れて切った後も同じ（下の「挿抜」）。GV-M2TV のカードは挿しっぱなしの構造で、抜いたときは見ていない |
 | PIX-DT295（`selene`） | 実測。同じ `0x00FEA000` にブロックがあり、3 段の電源投入で ATR と S(IFS) が返る。主 FR の道（`card.c`）でも ARM-E の道（`svc_card.c`）でも。カードを挿すと `CARD_EVENT` の bit10 が立つ（無いと `0`） |
+| torne（`dione`） | 実測。同じ番地にブロックがあり、3 段の電源投入で ATR と S(IFS) が返る。極性は 1（0 では ATR が来ない）。`CARD_EVENT` の bit10 の向きがほかと逆で、カードが無いと 1、挿さっていると 0。TS を流しながらでも ATR が取れる |
 | 割り込み | 使わない。全部ホストからの問い合わせで回す |
 | PC/SC のリーダー（macOS） | GV-M2TV・PIX-DT295 で実測。PIX-DT295 では抜き差しも見え、TS と同時に使える。IFD ハンドラ（[`../sample/ifd/`](../sample/ifd/)）を入れると、PC/SC にリーダーが出て、カードがあり、ATR が取れる（下の「PC/SC（macOS）」） |
 
@@ -283,7 +284,7 @@ TS の枠が EP0 を占めている間も、カードの処理は進みます。
 | `evidence` | `unknown` / `inferred` / `measured` |
 
 `evidence` が `unknown` か、`polarity` が `null` の機種では、カードの
-コマンドはすべて `FW_ENOTIMPL` を返します。いまは GV-M2TV（極性 0）と PIX-DT295（極性 1）が `measured` です。
+コマンドはすべて `FW_ENOTIMPL` を返します。いまは GV-M2TV（極性 0）、PIX-DT295（極性 1）、torne（極性 1）が `measured` です。
 
 ## 挿抜（PIX-DT295）
 
@@ -298,6 +299,20 @@ PIX-DT295 では、`CARD_EVENT` の bit10 がカードの有無を表します�
 
 PC/SC のドライバの `CFWCardRemovable`（[`../sample/ifd/README.md`](../sample/ifd/README.md)）は、
 この bit10 を 500 ms ごとに読みます。
+
+## 挿抜（torne）
+
+torne でも bit10 がカードの有無を表しますが、向きは PIX-DT295 と逆です（実測）。
+
+| 状態 | `CARD_EVENT` |
+|---|---|
+| 挿さっていない | `0x400` |
+| 挿した | `0x000` |
+| `CARD_ON` で ATR と S(IFS) を取り、`CARD_OFF` した後 | `0x280` |
+
+このファームウェアの `CARD_STATUS` は `CARD_EVENT` をそのまま返し、向きはホストが読み分けます。
+サンプルの PC/SC のドライバは、機器の表（[`../sample/cfwdev.h`](../sample/cfwdev.h) の `card_low`）で読み分けます。
+torne では、抜き差しを 500 ms ごとに読みます（`card_pulls`）。
 
 ## 分かっていないこと
 

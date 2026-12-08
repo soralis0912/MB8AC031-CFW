@@ -649,6 +649,7 @@ static void fields(const struct frc1 *c)
 static const struct { const char *name; unsigned vid, pid; } KNOWN[] = {
     {"dt295", 0x06B8, 0x103B},      /* PIXELA PIX-DT295      MB8AC031    */
     {"m2tv",  0x04BB, 0x053A},      /* I-O DATA GV-M2TV      MB8AC018    */
+    {"torne", 0x054C, 0x04B2},      /* Sony torne CECH-ZD1   MB8AC018    */
 };
 
 /* "04bb:053a", or one of the short names above. */
@@ -725,14 +726,16 @@ static int probe(unsigned vid, unsigned pid)
                       : "a container is running: power-cycle before installing");
 
     /* The loader and its dispatcher.  Which addresses those are depends on
-     * the generation: selene (MB8AC031) hooks 0x000EA6FC, dione (MB86H5x)
-     * hooks 0x000E9F80.  Printed, not judged. */
+     * the loader build: selene (MB8AC031) hooks 0x000EA6FC, the GV-M2TV's
+     * dione loader 0x000E9F80, the torne's 0x000E9FF0.  Printed, not
+     * judged. */
     if (chipio_read(&io, 0x000E9000u, buf, 16) == 0) {
         printf("  0x000e9000  the plaintext loader\n");
         dump_bytes(0x000E9000u, buf, 16);
     }
     {
-        uint32_t hook = io.dione ? 0x000E9F80u : 0x000EA6FCu;
+        uint32_t hook = !io.dione ? 0x000EA6FCu
+                      : vid == 0x054Cu ? 0x000E9FF0u : 0x000E9F80u;
 
         if (chipio_read(&io, hook, buf, 8) == 0) {
             printf("  0x%08x  the sub-opcode dispatcher (%s, hook)\n", hook,
@@ -802,7 +805,7 @@ static void usage(const char *me)
     fprintf(stderr,
             "usage: %s info|verify|fields|stub|plan <file.frc> [target]\n"
             "       %s install|restore <file.frc> [target] [--force]\n"
-            "       %s probe [vid:pid|dt295|m2tv]\n"
+            "       %s probe [vid:pid|dt295|m2tv|torne]\n"
             "       %s peek  <vid:pid|name> <addr> [bytes]\n",
             me, me, me, me);
 }

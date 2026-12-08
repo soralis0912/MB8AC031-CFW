@@ -33,7 +33,6 @@ SUBOP = 0xC1
 MBOX0 = 0x000C5000
 DESC = 0x000C5A00               # where this test puts the loader's descriptor
 SETUP = 0x000C5B00              # and the setup packet
-COMPLETE, PLAIN, MASK = 0x000E9FF0, 0x000E9FA6, 0x000E9F8A
 
 
 def frame(seq, cmd):
@@ -43,14 +42,28 @@ def frame(seq, cmd):
 def main():
     m = fwbuild.load()
     _code, _elf, tool = fwbuild.compile_all(m)
-    dcode, boot, dsym, dlay = fwbuild.frc1_variant(m, "dione", tool, "m2tv")
-    entry = dsym["frc1_entry"]
     fails = []
+    # Every dione row: the entry is the same source, assembled with that
+    # loader's resume addresses (GV-M2TV, torne).
+    for t in fwbuild._loaders(m["_boards"]):
+        if t["family"] == "dione":
+            check(m, tool, t, fails)
+    print()
+    print("test_entry_dione: " + ("PASS" if not fails else f"FAIL ({len(fails)})"))
+    return 1 if fails else 0
+
+
+def check(m, tool, t, fails):
+    COMPLETE, PLAIN, MASK = t["complete"], t["resume_plain"], t["resume_mask"]
+    print(f"\n== {t['_id']}: complete {COMPLETE:#010x} plain {PLAIN:#010x}"
+          f" mask {MASK:#010x}")
+    dcode, boot, dsym, dlay = fwbuild.frc1_variant(m, "dione", tool, t["_id"])
+    entry = dsym["frc1_entry"]
 
     def ok(cond, label, detail=""):
         print(f"  [{'ok ' if cond else 'NG '}] {label:<52}{detail}")
         if not cond:
-            fails.append(label)
+            fails.append(f"{t['_id']}: {label}")
 
     def ring(frames, addr, subop=SUBOP, wlength=4, request=0xBC):
         """frames: {mailbox address: 64 bytes}.  Returns (exit, emu)."""
@@ -109,10 +122,6 @@ def main():
         out, e = ring({MBOX0: f, 0x000C5100 - 0x40: f}, **kw)
         ok(out == want and mailbox(e, MBOX0) == f,
            label, f"exit {out:#x}" if out else "no exit")
-
-    print()
-    print("test_entry_dione: " + ("PASS" if not fails else f"FAIL ({len(fails)})"))
-    return 1 if fails else 0
 
 
 if __name__ == "__main__":

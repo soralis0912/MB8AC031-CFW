@@ -1640,6 +1640,7 @@ static int cmd_bench_dione(struct link *l, const char *a, const char *b,
 static const struct { const char *name; unsigned vid, pid; } KNOWN[] = {
     {"dt295", 0x06B8, 0x103B},      /* PIXELA PIX-DT295      MB8AC031    */
     {"m2tv",  0x04BB, 0x053A},      /* I-O DATA GV-M2TV      MB8AC018    */
+    {"torne", 0x054C, 0x04B2},      /* Sony torne CECH-ZD1   MB8AC018    */
 };
 
 static int parse_dev(const char *s, unsigned *vid, unsigned *pid)
@@ -1668,7 +1669,7 @@ static void usage(const char *me)
         "       %s bench --ch <a> --ch2 <b> [--runs n]\n"
         "                                      dione: time to the TS of a channel\n"
         "\n"
-        "  --dev <vid:pid|dt295|m2tv>         default dt295\n"
+        "  --dev <vid:pid|dt295|m2tv|torne>    default dt295\n"
         "  --staging <addr>                    default by device (dt295 0x003b0000,\n"
         "                                      m2tv 0x000c5000, others 0x000c4620)\n"
         "  --hook <addr>                       default by device (m2tv 0x000e9f80,\n"
@@ -1799,7 +1800,17 @@ int main(int argc, char **argv)
     if (!staging_set && chipio_default_mbox(vid, pid))
         staging = chipio_default_mbox(vid, pid);
     if (chipio_is_dione(vid, pid) && !hook_set)
-        hook = 0x000E9F80u;
+        hook = vid == 0x054Cu ? 0x000E9FF0u : 0x000E9F80u;  /* torne, M2TV */
+
+    /* The dione tuning (fe_m2tv.h) is the GV-M2TV's front end.  The torne's
+     * tuning lives in the host driver (MB8AC031-Driver), not here. */
+    if (chipio_is_dione(vid, pid) && vid == 0x054Cu &&
+        (strcmp(cmd, "tune") == 0 || strcmp(cmd, "scan") == 0 ||
+         strcmp(cmd, "bench") == 0 || (strcmp(cmd, "save") == 0 && ch_spec))) {
+        fprintf(stderr, "%s: torne tuning is in MB8AC031-Driver; save "
+                "without --ch\n", strcmp(cmd, "save") == 0 ? "--ch" : cmd);
+        return 2;
+    }
 
     if (first < 13u || last > 62u || first > last) {
         fprintf(stderr, "the UHF channels are 13..62\n");

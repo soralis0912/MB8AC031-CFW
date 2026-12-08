@@ -21,7 +21,9 @@
  * PIX-DT295, leaving out one write at a time from a cold start): the
  * clock, the reset, the two reset bits of 0x00FD80C0, then fj_setup's
  * divider and control.  0x00FD80B0 bit0 and the registers at +0x14 / +0x18
- * changed nothing on either board and are left alone.
+ * changed nothing on either board.  On dione +0x14 is written all the
+ * same, because the torne needs it (mb86m01.h); +0x18 and 0x00FD80B0 are
+ * left alone.
  *
  * This firmware does not save the previous values and put them back when
  * done: it is the resident, not a guest in someone else's session, and
@@ -65,6 +67,9 @@ static int fujitsu_init(const struct board *b)
         return rc;
 
     if (fw_is_dione()) {
+        /* The timing count at +0x14 (mb86m01.h): without it the torne's
+         * front end stops answering partway through its setup. */
+        MMIO(I2C_FD8F_BASE + I2C_O_TIMING) = I2C_TIMING_SETUP;
         /* The I2C pins: bit3:2 of the high half-word (regs_dione.h).  The
          * front-end power on dione is fe_dione.c's, not this file's. */
         MMIO(DN_I2C_PIN) = (MMIO(DN_I2C_PIN) & ~DN_I2C_PIN_MASK) |

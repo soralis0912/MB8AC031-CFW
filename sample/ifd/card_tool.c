@@ -36,7 +36,7 @@ static int do_status(struct card_link *l)
         return 1;
     }
     printf("stage %u  CARD_EVENT %08X  card %s\n", stage, event,
-           event & CARD_EVENT_PRESENT ? "present (bit 10)" : "not seen");
+           card_present(l, event) ? "present (bit 10)" : "not seen");
     return 0;
 }
 

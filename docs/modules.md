@@ -59,8 +59,8 @@
 | `util.c` | 動く | `-ffreestanding` に要る分 |
 | `gpio.c` | 動く | ストラップ（`0x00F10004`） |
 | `clk.c` | 未実装 | `clk_init` は空の入口だけです |
-| `i2c.c` + `shared/fjcore.c` | 実機で動く（GV-M2TV・PIX-DT295） | 状態機械は両世代で共通。主 FR の上で動く。補助コアのプログラムも同じものを使う（[`i2c.md`](i2c.md)） |
-| `i2c/fujitsu.c` | 実機で動く（GV-M2TV・PIX-DT295） | `0x00FD8FE0` の実体。selene では前段のリセットと端子、両世代でゲート。順まで実測 |
+| `i2c.c` + `shared/fjcore.c` | 実機で動く（GV-M2TV・torne・PIX-DT295） | 状態機械は両世代で共通。主 FR の上で動く。補助コアのプログラムも同じものを使う（[`i2c.md`](i2c.md)） |
+| `i2c/fujitsu.c` | 実機で動く（GV-M2TV・torne・PIX-DT295） | `0x00FD8FE0` の実体。selene では前段のリセットと端子、両世代でゲート。順まで実測 |
 | `i2c/auxslot.c` | 実機で動いた（PIX-DT295）。今はどの行も選ばない | `0x01684FE0` の操作を、補助コアに載せたこちらのプログラムに任せる。主 FR はプログラムを置いて起こし、枠で依頼する。DT295 の行は `i2c/fujitsu.c` を使う（[`i2c.md`](i2c.md)） |
 | `demod.c` + `demod/tc9052x.c` | 読み出しは動く | ロックと C/N は読み出しだけ（地上波は GV-M2TV で実測、衛星は未確認）。`init` は復調 IC がいるかを見るだけで、立ち上げはホストが `I2CXFER` で送る（[`demod.md`](demod.md)） |
 | `fe.c` | 報告は実機で動く（GV-M2TV・PIX-DT295） | ロックと C/N を枠で返す。選局のコマンドは無い。ホストが `I2CXFER` で選局する（[`frq1.md`](frq1.md)） |

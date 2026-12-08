@@ -113,6 +113,10 @@ struct board {
     unsigned            ts_in0;         /* 0x01901000 に使う値          */
     unsigned            ts_in1;         /* 0x01901004 に書く値          */
     unsigned char       ev_ts;          /* EV_MEASURED のときだけ取り込む */
+    unsigned short      fe_sel;         /* dione: 前段の電源の端子の語   */
+    unsigned short      fe_dat;         /*   （0x00F10014 / 0x00F10018 の上半分） */
+    unsigned short      fe_reset;       /*   そのうち前段のリセットのビット、0 = なし */
+    unsigned char       ev_fe;          /* EV_MEASURED のときだけ電源を入れる */
 };
 
 #define CARD_UNKNOWN    0xffu
@@ -146,6 +150,7 @@ extern const struct board fw_board;     /* この像の機種の行           */
 | `tuners` | チューナーの本数 |
 | `bands` | 受信帯の表です。2 つまで書けます。省くと帯は 0 個です（[`../config/README.md`](../config/README.md) の `bands`） |
 | `ts` | `in0` / `in1` / `evidence`。TS の取り込みの入口の値です（下） |
+| `fe_power` | `sel` / `dat` / `reset` / `evidence`。dione の前段の電源とリセットの端子です（下） |
 | `card` | `slot` / `polarity` / `evidence`。`slot` は差し込み口があるかで、`true` / `false` / `null`（分からない）のどれかです。`polarity` は `0` / `1` / `null` です。省くと「分からない」扱いになり、カードのコマンドは `FW_ENOTIMPL` を返します（[`card.md`](card.md)） |
 | `loader` | 常駐ローダの番地と指紋です。これがある行が FRC1 コンテナのターゲットになります（[`../config/README.md`](../config/README.md) の `loader`） |
 | `evidence` | その行自体の裏取りです。USB ID とローダの指紋をどこまで実測したかを表します。動作を確かめたかどうかではありません |
@@ -166,6 +171,24 @@ selene の取り込み（`tsif_selene.c`、[`ts.md`](ts.md)）が使う値です
 `evidence` が `measured` の行は、`in0` と `in1` を両方持つ必要があります。`measured` 以外の行
 （`ts` を省いた行も含む）では、`tsif_init` も `tsif_start` も何も書かずに `FW_ENOTIMPL` を返します。
 今は PIX-DT295 だけが `measured` で、値は `0x06070000` / `0x04000000` です（実測）。
+
+### `fe_power`（dione の前段の電源）
+
+dione の `dione_fe_up`・`dione_fe_reset`（`src/main/fe_dione.c`）が使う値です。
+
+| 鍵 | 中身 |
+|---|---|
+| `sel` | `0x00F10014` の上位 16 bit で立てるビットです |
+| `dat` | `0x00F10018` の上位 16 bit で立てるビットです |
+| `reset` | 前段のリセットのビットです。`sel` と `dat` の両方に含まれている必要があります。無い機器では `null` です |
+| `evidence` | `measured` か `unknown` だけです |
+
+最初の `I2CXFER` で、`sel`・`dat` のビットが立っていなければ立てます。`reset` のビットは 0 のまま電源を入れ、約 50 ms 待ってから 1 にします。
+`I2CXFER` の bit24 は、`reset` のビットを 0 にしてから 1 に戻します（[`frq1.md`](frq1.md)）。`reset` が `null` の行では `FW_ENOTIMPL` を返します。
+`measured` 以外の行では、`I2CXFER` は `FW_ENOTIMPL` を返します。
+
+* torne: `sel` = `dat` = `0x0041`、`reset` = `0x0001` です（実測）。bit6 が無いと、前段 `0x09` が ACK を返しません
+* GV-M2TV: `sel` = `0x02F4`、`dat` = `0x03FF` で、`reset` はありません。復調 IC が ACK を返した値です（実測）
 
 ### 裏取りの段階
 
@@ -189,6 +212,7 @@ selene の取り込み（`tsif_selene.c`、[`ts.md`](ts.md)）が使う値です
 * `card.slot` が `true` / `false` / `null` でない行、`card.polarity` が `0` / `1` / `null` でない行、
   `card.evidence` が `unknown` でないのに `polarity` が `null` の行
 * `ts.evidence` が `inferred` の行、`measured` なのに `in0`・`in1` が欠けた行
+* `fe_power.evidence` が `measured`・`unknown` 以外の行、`measured` なのに `sel`・`dat` が欠けた行、`reset` が `sel`・`dat` の両方のビットでない行
 * 帯が 3 つ以上ある行、帯の鍵が欠けた行、`tuned_by` が `host` でない帯
 * USB ID の重複
 * `usb` が `null` の行が 1 件でない表

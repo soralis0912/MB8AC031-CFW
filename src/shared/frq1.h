@@ -76,6 +76,9 @@ typedef volatile unsigned char *frame_t;
 #define CMD_RING                0x44u
 #define CMD_I2CSCAN             0x45u
 #define CMD_I2CXFER             0x46u   /* dione: one I2C transfer (fe_dione.c) */
+/* I2CXFER arg0 bit24: pulse the front-end reset first (dione boards whose
+ * row has fe_reset).  With no bytes to move, the pulse is all it does. */
+#define I2CX_FE_RESET           0x01000000u
 #define CMD_EPDMA               0x47u   /* arm 0x00FD85xx and start an endpoint */
 
 /* The card interface (main/card.c, docs/card.md).  The host keeps the time

@@ -1,11 +1,11 @@
-# GV-M2TV・PIX-DT295 のカードの差し込み口を PC/SC のリーダーにする（macOS・Linux）
+# GV-M2TV・torne・PIX-DT295 のカードの差し込み口を PC/SC のリーダーにする（macOS・Linux）
 
 CFW のカードの枠（帯 `0x50`–`0x57`、[`../../docs/card.md`](../../docs/card.md)）を、
 macOS と Linux（pcsc-lite）の PC/SC から ISO 7816 のスマートカードリーダーとして見せる
 IFD ハンドラです。
 
-バンドルは GV-M2TV（`04bb:053a`）と PIX-DT295（`06b8:103b`）の両方を名乗ります。
-`card_tool` などの道具では、環境変数 `CFW_CARD_DEV=m2tv|dt295` で機種を選びます
+バンドルは GV-M2TV（`04bb:053a`）、torne（`054c:04b2`）、PIX-DT295（`06b8:103b`）を名乗ります。
+`card_tool` などの道具では、環境変数 `CFW_CARD_DEV=m2tv|torne|dt295` で機種を選びます
 （指定が無ければ、開けるものを順に探します）。ARM の経路は `CFW_CARD_ARM=0|1` で選びます
 （`M2TV_CARD_ARM` という名前でも受け付けます）。
 
@@ -60,12 +60,12 @@ S(IFS 要求、IFSD = 251) を 1 往復させます。PPS は行いません。T
   `CFWAllowAPDU` を `true` にして、機器を接続し直します
 - USB は呼ばれたときだけ開きます。同じ窓を `frc1_load` と `ts_grab` も
   使います。1 つの枠は約 34 回の制御転送なので、2 つのプログラムが同じ郵便受けに
-  枠を送ると互いに壊してしまいます。このドライバは郵便受け 1（GV-M2TV は `0x000C5040`、
+  枠を送ると互いに壊してしまいます。このドライバは郵便受け 1（GV-M2TV と torne は `0x000C5040`、
   PIX-DT295 は `0x003B0040`）を使い、`ts_grab` は郵便受け 0（`0x000C5000`・`0x003B0000`）を
   使います。そのため `ts_grab` で録画しながらカードを使えます（CFW の郵便受けは 4 つです。
   [`../../docs/frq1.md`](../../docs/frq1.md)）。機器ごとの番地は [`../cfwdev.h`](../cfwdev.h) にあります。
   郵便受けが 1 つだった古い CFW では、このドライバの枠に誰も答えません
-- 枠を送る前に、hook（GV-M2TV は `0x000E9F80`、PIX-DT295 は `0x000EA6FC`）を読んで
+- 枠を送る前に、hook（GV-M2TV は `0x000E9F80`、torne は `0x000E9FF0`、PIX-DT295 は `0x000EA6FC`）を読んで
   確かめます（読むだけです）。CFW の
   stub（`ldi:20 #entry, r12` / `jmp @r12` / `nop`）でなければ枠を
   送りません。そのため `frc1_load install` の途中に割り込むことはありません
@@ -75,7 +75,9 @@ S(IFS 要求、IFSD = 251) を 1 往復させます。PPS は行いません。T
   使えなくなります
 - 挿抜の検出は、既定では 1 回だけです。GV-M2TV のカードは抜けない構造です。CFW が
   `CARD_EVENT` bit10 = 1 を一度返したら、その後は問い合わせずに「ある」と答えます。
-  それまでは 3 秒に 1 回問い合わせます。この判断は [`presence.h`](presence.h) にまとめてあります
+  それまでは 3 秒に 1 回問い合わせます。この判断は [`presence.h`](presence.h) にまとめてあります。
+  torne は bit10 の向きが逆で（0 がカードあり）、カードを抜けるので、`CFWCardRemovable` が無くても
+  500 ms に 1 回問い合わせ直します（[`../cfwdev.h`](../cfwdev.h) の `card_low`・`card_pulls`）
 - カードを抜ける機種では `CFWCardRemovable` を使います。`Info.plist` に真偽値のキー
   `CFWCardRemovable` を `true` で追加すると、カードを検出した後も 500 ms に 1 回問い合わせ直します。
   bit10 が 0 の答えが来たら「無い」と答え、電源も切れたものとして扱います（次の

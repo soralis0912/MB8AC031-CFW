@@ -35,6 +35,7 @@
 #include "fw.h"
 #include "mb86m01.h"
 #include "regs_dione.h"
+#include "drivers.h"
 
 /* The dione link (link_dione.ld) defines this symbol; the selene link does
  * not, so its address is 0 there.  Weak, so the compiler cannot assume it
@@ -75,6 +76,36 @@ int fw_is_dione(void)
 #define BLOCKS_DEF      64u
 #define BLOCKS_MAX      8192u
 
+/* The write offset is not always what it says (measured on a torne):
+ *
+ *   - after a start it can read, now and then, where the last recording
+ *     left it -- one read, and the next is right again
+ *   - a little way into the ring (a few hundred bytes) the capture can go
+ *     back to the base once more and start over
+ *
+ * Taken at its word, either made the reader send a whole ring of packets
+ * left from the last recording: an old offset ahead of the reader looked
+ * like data, an offset behind the reader looked like a wrap.  It came on
+ * about every other start after a recording longer than the ring.
+ * Writing the offset (and 0x00D02038) to 0 at the start, before or after
+ * the input runs, or in STOP, did not stop either.
+ *
+ * So the reader keeps the last offset it took (last_wp) and takes a new one
+ * only if it is at most JUMP_MAX ahead of it, round the ring.  The DMA
+ * moves a few KiB between two frames, so that is a wide margin.  Besides:
+ *
+ *   - nothing is taken until the offset has been seen near the base
+ *     (below FRESH_BYTES; at 2.2 MB/s that is the first 30 ms)
+ *   - an offset back near the base while the reader is still near it is
+ *     the capture starting over: the reader starts over too
+ *   - an offset further ahead than JUMP_MAX that keeps reading so for
+ *     STEADY_READS reads in a row (about 1 ms; 5000 register reads are
+ *     about 1 ms, fe_dione.c) is taken: the host was away long enough for
+ *     the DMA to get that far. */
+#define FRESH_BYTES     0x00010000u
+#define JUMP_MAX        0x00040000u
+#define STEADY_READS    5000u
+
 /* The band does not need a pause between these writes: back-to-back
  * writes bring it up (measured on a GV-M2TV). */
 static void put(unsigned reg, unsigned v)
@@ -97,6 +128,10 @@ static unsigned tei_next;       /* the last start's byte 1 is in the    */
                                 /* next word                            */
 static unsigned sync_left;      /* bytes to the next packet start       */
 static unsigned hunting;        /* looking for a 0x47 to start from     */
+static unsigned fresh;          /* the DMA has been seen at the base    */
+static unsigned last_wp;        /* the last write offset taken          */
+static unsigned seen_wp;        /* the last one read, taken or not      */
+static unsigned steady;         /* reads in a row near seen_wp          */
 static unsigned outs;           /* bulk IN endpoints, set by each frame */
 /* The first read-back that disagreed in the last failed start, so the
  * report can say where the band stopped taking writes, not just FW_EIO. */
@@ -134,6 +169,10 @@ int dione_ts_start(unsigned length)
 {
     if (running)
         return FW_OK;
+    /* The input's two words are the board's (ts_in0 / ts_in1): they differ
+     * between products, so a row without measured values gets nothing. */
+    if (fw_board.ev_ts != EV_MEASURED)
+        return FW_ENOTIMPL;
     if (length < DN_RING_MIN || length > DN_RING_MAX || (length & 0xffffu))
         return FW_EINVAL;
     bad_reg = 0;
@@ -153,8 +192,8 @@ int dione_ts_start(unsigned length)
 
     /* TS input, then the ring. */
     put(DN_TSIN_020, DN_RING_AT);
-    put(DN_TSIN_004, 0x04000000u);
-    put(DN_TSIN_CTL, 0x020f0000u);
+    put(DN_TSIN_004, fw_board.ts_in1);
+    put(DN_TSIN_CTL, fw_board.ts_in0);
     set_high(DN_TS_GATE, 0);
     put(DN_RING_BASE, DN_RING_AT);
     put(DN_RING_LIMIT, length - 0x20u);
@@ -183,6 +222,10 @@ int dione_ts_start(unsigned length)
     tei_next = 0;
     sync_left = 0;
     hunting = 1;
+    fresh = 0;
+    last_wp = 0;
+    seen_wp = 0;
+    steady = 0;
     MMIO(DN_RING_KICK) = DN_RING_AT;
     running = 1u;
     return FW_OK;
@@ -295,6 +338,12 @@ static void burst(unsigned words)
     MMIO(DN_RING_READ) = off;
 }
 
+/* How far `to` is ahead of `from`, round the ring. */
+static unsigned ahead(unsigned from, unsigned to)
+{
+    return to >= from ? to - from : wrap - from + to;
+}
+
 /* How many words can go now, 0 if none.  Up to the write offset, whole
  * 512 B bursts only; at the end of the ring, what is left before the wrap
  * (it may be short), so the next burst starts at the base. */
@@ -306,6 +355,30 @@ static unsigned ready_words(void)
 
     if (wp >= wrap)
         return 0;               /* not a value the DMA writes */
+    if (!fresh) {
+        if (wp >= FRESH_BYTES)
+            return 0;           /* still where the last recording left it */
+        fresh = 1;
+        last_wp = wp;
+    }
+    if (ahead(last_wp, wp) > JUMP_MAX) {
+        if (wp < FRESH_BYTES && last_wp < FRESH_BYTES && laps == 0) {
+            /* the capture started over at the base: so do we */
+            pos = DN_RING_AT;
+            rd = 0;
+            MMIO(DN_RING_READ) = 0;
+            sync_left = 0;
+            hunting = 1;
+        } else {
+            steady = ahead(seen_wp, wp) <= JUMP_MAX ? steady + 1u : 0u;
+            seen_wp = wp;
+            if (steady < STEADY_READS)
+                return 0;       /* one odd read: wait for the next */
+        }
+    }
+    steady = 0;
+    seen_wp = wp;
+    last_wp = wp;
     n = wp >= rd ? wp - rd : wrap - rd + wp;
     if (n > peak)
         peak = n;

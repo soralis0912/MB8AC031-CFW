@@ -95,6 +95,7 @@ int dione_stream(frame_t f);
 /* --- fe_dione.c ------------------------------------------------------- */
 /* Front-end power and the I2C path on dione; I2CXFER for the host. */
 int dione_fe_up(void);
+int dione_fe_reset(void);
 int dione_i2cxfer(frame_t f);
 int i2c_frame_xfer(frame_t f);   /* i2c.c: I2CXFER through the board's transport */
 

@@ -128,6 +128,15 @@ static inline int card_open(struct card_link *l)
     return -1;
 }
 
+/* Whether CARD_EVENT says a card is in: bit10, read the way this machine
+ * wires it (cfwdev.h's card_low). */
+static inline int card_present(const struct card_link *l, uint32_t event)
+{
+    int bit = (event & CARD_EVENT_PRESENT) != 0;
+
+    return l->dev != NULL && l->dev->card_low ? !bit : bit;
+}
+
 static inline void card_close(struct card_link *l)
 {
     if (l->open)

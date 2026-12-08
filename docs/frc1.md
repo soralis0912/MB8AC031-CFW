@@ -249,7 +249,7 @@ GV-M2TV は世代が違うので、実際に全部の値が違います。USB ID
 
 ## 確かめた点と未確認の点
 
-* GV-M2TV（`frc1-m2tv.frc`）と PIX-DT295（`frc1-dt295.frc`）は、冷起動から入り、
+* GV-M2TV（`frc1-m2tv.frc`）、torne（`frc1-torne.frc`）、PIX-DT295（`frc1-dt295.frc`）は、冷起動から入り、
   IDENTIFY がその行の USB ID を返します（実測）。
 * 中のイメージは、その機種の行でリンクしてあります。FRC1 の経路では
   身元の語（`0x017A3D08`）が雑音なので、ファームウェアが走りながら機種を

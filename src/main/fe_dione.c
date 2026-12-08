@@ -4,7 +4,8 @@
  * register, the tuner sit on the 0x00FD8FE0 controller.  Bringing it up
  * from inside the chip takes three things (docs/i2c.md):
  *
- *   1. front-end power (DN_FE_SEL / DN_FE_DAT): without it nobody ACKs
+ *   1. front-end power (DN_FE_SEL / DN_FE_DAT, the bits in the row's
+ *      fe_power): without it nobody ACKs
  *   2. the I2C pins (DN_I2C_PIN) and the block out of reset
  *      (SYS_REG_0C0 bit1:0): i2c/fujitsu.c does both
  *   3. the controller setup (fj_setup, also in i2c/fujitsu.c)
@@ -27,6 +28,9 @@ extern const struct i2c_ops i2c_fujitsu_ops;
  * 185 ns (measured in the TS copy loop), so 5000 reads are about 1 ms.  The host tool waits 50 ms here; whether the
  * module needs it has not been tried.  The read has no side effect. */
 #define POWER_SETTLE_READS  (50u * 5000u)
+/* About 5 ms, each side of the reset pulse.  The host tool that measured
+ * the pulse had a USB round trip (a few ms) between its writes. */
+#define RESET_HOLD_READS    (5u * 5000u)
 
 static unsigned get_high(unsigned reg)
 {
@@ -39,23 +43,60 @@ static void set_high(unsigned reg, unsigned v)
 }
 
 /* Power on the front end if it is off, then bring the I2C block up.
- * Safe to call on every frame: power is only written when it reads off,
- * and the I2C setup is the same writes again. */
+ * Safe to call on every frame: power is only written when the row's bits
+ * read off, and the I2C setup is the same writes again.
+ *
+ * The row (config/devices/, fe_power) says which bits of the two pin
+ * words power the front end.  The pins are driven first with the reset
+ * bit (if the row has one) still 0, so the front end comes up held in
+ * reset; it is released once the power has settled.  Measured on a torne:
+ * with bit6 of both words and the bit0 reset alone, the front end at 0x09
+ * answers and tunes; without bit6 it NACKs.  On a GV-M2TV the row has the
+ * values its demodulator was first seen to ACK with, and no reset bit. */
 int dione_fe_up(void)
 {
-    unsigned i;
+    const struct board *b = &fw_board;
+    unsigned mask, i;
 
-    if (!fw_is_dione())
+    if (!fw_is_dione() || b->ev_fe != EV_MEASURED)
         return FW_ENOTIMPL;
 
-    if (get_high(DN_FE_SEL) != DN_FE_SEL_ON ||
-        get_high(DN_FE_DAT) != DN_FE_DAT_ON) {
-        set_high(DN_FE_SEL, DN_FE_SEL_ON);
-        set_high(DN_FE_DAT, DN_FE_DAT_ON);
+    mask = (unsigned)b->fe_sel | b->fe_dat;
+    if ((get_high(DN_FE_SEL) & mask) != b->fe_sel ||
+        (get_high(DN_FE_DAT) & mask) != b->fe_dat) {
+        set_high(DN_FE_SEL, (get_high(DN_FE_SEL) & ~mask) | b->fe_sel);
+        set_high(DN_FE_DAT, (get_high(DN_FE_DAT) & ~mask) |
+                            (b->fe_dat & ~(unsigned)b->fe_reset));
         for (i = 0; i < POWER_SETTLE_READS; i++)
             (void)MMIO(USB_EP0_STATUS);
+        if (b->fe_reset) {
+            set_high(DN_FE_DAT, (get_high(DN_FE_DAT) & ~mask) | b->fe_dat);
+            for (i = 0; i < POWER_SETTLE_READS; i++)
+                (void)MMIO(USB_EP0_STATUS);
+        }
     }
     return i2c_fujitsu_ops.init(&fw_board);
+}
+
+/* Pulse the front-end reset: the row's fe_reset bit of 0x00F10018's high
+ * half to 0 and back to 1, with a wait after each.  On a torne the front
+ * end at 0x09 can end up in a state that I2C cannot get it out of (lock
+ * reads 0x03CD, TMCC invalid, every TS packet in error); this pulse brings
+ * it back, and so does tuning after it (measured).  The registers the host
+ * wrote to the front end are gone afterwards. */
+int dione_fe_reset(void)
+{
+    unsigned bit = fw_board.fe_reset, i;
+
+    if (fw_board.ev_fe != EV_MEASURED || bit == 0u)
+        return FW_ENOTIMPL;
+    set_high(DN_FE_DAT, get_high(DN_FE_DAT) & ~bit);
+    for (i = 0; i < RESET_HOLD_READS; i++)
+        (void)MMIO(USB_EP0_STATUS);
+    set_high(DN_FE_DAT, get_high(DN_FE_DAT) | bit);
+    for (i = 0; i < RESET_HOLD_READS; i++)
+        (void)MMIO(USB_EP0_STATUS);
+    return FW_OK;
 }
 
 /* I2CXFER (0x46).  arg0: bits 6:0 the 7-bit address, bits 15:8 how many
@@ -86,12 +127,18 @@ int dione_i2cxfer(frame_t f)
 
     if (!fw_is_dione())
         return FW_ENOTIMPL;
-    if ((a0 & 0xff000080u) || wn + rn == 0u || wn + rn > FJ_MAX_XFER)
+    if ((a0 & 0xfe000080u) || wn + rn > FJ_MAX_XFER ||
+        (wn + rn == 0u && !(a0 & I2CX_FE_RESET)))
         return FW_EINVAL;
 
     rc = dione_fe_up();
     if (rc != FW_OK)
         return rc;
+    if (a0 & I2CX_FE_RESET) {
+        rc = dione_fe_reset();
+        if (rc != FW_OK || wn + rn == 0u)
+            return rc;
+    }
     rc = fj_xfer(I2C_FD8F_BASE, addr, data, wn, data, rn);
     if (rc != FW_OK)
         return rc;

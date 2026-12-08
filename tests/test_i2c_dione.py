@@ -225,7 +225,7 @@ def main():
     for label, arg in (("nothing to do", xfer_arg(DEMOD)),
                        ("41 bytes", xfer_arg(DEMOD, wn=40, rn=1)),
                        ("address bit7", 0x80 | xfer_arg(DEMOD, wn=1)),
-                       ("reserved top byte", 0x01000000 | xfer_arg(DEMOD, wn=1))):
+                       ("reserved bit25", 0x02000000 | xfer_arg(DEMOD, wn=1))):
         st, _ = fw.frame(CMD_I2CXFER, arg, 0, b"\x00")
         ok(st == FW_EINVAL, f"{label}: FW_EINVAL", NAMES.get(st, st))
     ok(len(hw.fj.trace) == before, "and nothing went on the bus",

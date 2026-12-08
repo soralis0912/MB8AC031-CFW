@@ -489,6 +489,11 @@ static inline unsigned frq1_width_stride(unsigned width)
 #define FRQ1_I2CX_ARG(addr, wn, rn) \
     (((uint32_t)(addr) & 0x7fu) | ((uint32_t)(wn) << 8) | \
      ((uint32_t)(rn) << 16))
+/* OR'd into arg0: pulse the front-end reset (the row's fe_reset bit)
+ * before the transfer.  With no bytes to write or read, the frame only
+ * resets.  The registers the host wrote to the front end are gone after
+ * it.  Rows without a reset bit: E_NOTIMPL.  Bits 31:25 stay 0. */
+#define FRQ1_I2CX_FE_RESET  0x01000000u
 
 /* --- the stream itself ------------------------------------------------- */
 

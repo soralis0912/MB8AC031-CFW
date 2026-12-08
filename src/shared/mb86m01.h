@@ -67,9 +67,16 @@
 #define I2C_O_CONTROL   0x04u           /* I2C_CT_* below                   */
 #define I2C_O_DIVIDER   0x08u           /* bus clock; I2C_DIV_SETUP         */
 #define I2C_O_DATA      0x10u           /* the byte going out or come in    */
-/* +0x14 / +0x18 are not written: on both instances the bus worked with
- * them left as they come up (measured on the PIX-DT295 and GV-M2TV for
- * 0x00FD8FE0, on the PIX-DT295 for 0x01684FE0). */
+#define I2C_O_TIMING    0x14u           /* a count; I2C_TIMING_SETUP       */
+/* +0x14 comes up 0.  The PIX-DT295 and GV-M2TV worked with it left so; the
+ * torne's front end at 0x09 does not.  There, after the front end is
+ * written 0x0386 = 0x050F, the next transfer is not answered and the front
+ * end answers nothing more until it is reset.  With +0x14 at 0x08, 0x10,
+ * 0x18 or 0x20 the transfers go through; at 0x04 a read came back wrong
+ * (measured on a torne).  What it times is not known.  dione writes it
+ * (i2c/fujitsu.c); selene and the 0x01684FE0 instance leave it.
+ * +0x18 is not written: the torne worked with it at 1, as it comes up. */
+#define I2C_TIMING_SETUP 0x10u
 
 /* The names the 0x00FD8FE0 instance was written against, kept so the
  * measured sequence still reads literally.

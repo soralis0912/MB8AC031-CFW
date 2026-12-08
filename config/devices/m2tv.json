@@ -36,6 +36,17 @@
       "step_hz": 15625
     }
   ],
+  "ts": {
+    "in0": "0x020f0000",
+    "in1": "0x04000000",
+    "evidence": "measured"
+  },
+  "fe_power": {
+    "sel": "0x02f4",
+    "dat": "0x03ff",
+    "reset": null,
+    "evidence": "measured"
+  },
   "loader": {
     "name": "GV-M2TV",
     "family": "dione",

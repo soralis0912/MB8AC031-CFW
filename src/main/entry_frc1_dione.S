@@ -54,9 +54,10 @@
 	.equ	WLENGTH,        0x4		/* the doorbell is 4 bytes   */
 	.equ	STAGING,        0x000c5000	/* the first of four mailboxes */
 	.equ	MBOX_PICK,      0xffffff3f	/* clears the mailbox number   */
-	.equ	COMPLETE,       0x000e9ff0	/* finish the transfer       */
-	.equ	RESUME_PLAIN,   0x000e9fa6	/* the loader's plain path   */
-	.equ	RESUME_MASK,    0x000e9f8a	/* the loader's RMW path     */
+	/* COMPLETE (finish the transfer), RESUME_PLAIN (the loader's plain
+	 * path) and RESUME_MASK (its read-modify-write path) differ between
+	 * loader builds; host/build.py passes them from the device's row
+	 * (--defsym).  GV-M2TV: 0x000e9ff0, 0x000e9fa6, 0x000e9f8a. */
 	.equ	RES_STACK_TOP,  0x000c5ff8	/* keep in step with link_dione.ld */
 
 	.section .boot,"ax",@progbits

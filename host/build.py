@@ -404,6 +404,10 @@ def _loaders(boards):
     return out
 
 
+# The loader addresses entry_frc1_dione.S jumps back to, from each row.
+DIONE_RESUME = ("complete", "resume_plain", "resume_mask")
+
+
 def frc1_variant(m, family, tool, bid):
     """(code, boot, syms, layout) for one device, linked with that
     generation's entry and that device's row.
@@ -418,11 +422,21 @@ def frc1_variant(m, family, tool, bid):
     if family not in FRC1_ENTRY:
         raise SystemExit(f"unknown loader family '{family}'; "
                          f"FRC1_ENTRY has {list(FRC1_ENTRY)}")
-    entry_obj = os.path.join(BUILD, "resident_entry_" + family + ".o")
-    ekey = "_entry_" + family
+    # The dione entry jumps back into the loader, and where depends on the
+    # loader's build (GV-M2TV, torne): those addresses come from the
+    # device's row, so that entry is assembled once per device.
+    defs = []
+    tag = family
+    if family == "dione":
+        t = next(x for x in _loaders(m["_boards"]) if x["_id"] == bid)
+        for key in DIONE_RESUME:
+            defs += [f"--defsym", f"{key.upper()}={t[key]:#x}"]
+        tag = f"{family}-{bid}"
+    entry_obj = os.path.join(BUILD, "resident_entry_" + tag + ".o")
+    ekey = "_entry_" + tag
     if ekey not in m:
-        _run([tool("as"), os.path.join(_HERE, FRC1_ENTRY[family]), "-o",
-              entry_obj], FRC1_ENTRY[family], cwd=_HERE)
+        _run([tool("as"), *defs, os.path.join(_HERE, FRC1_ENTRY[family]),
+              "-o", entry_obj], FRC1_ENTRY[family], cwd=_HERE)
         m[ekey] = entry_obj
     objs = [o for rel, o in m["_obj_of"].items()
             if rel not in FRC1_ENTRY.values()]
@@ -472,10 +486,10 @@ def target_frc1(m, code, tool):
 
         # The entry stub has addresses baked in.  If it could be built while
         # disagreeing with the table, the device would jump somewhere else.
-        # Check only what the entry actually hard-codes (entry_frc1_selene.S
-        # leaves the read/write path to the loader and does not have them;
-        # entry_frc1_dione.S does)
-        for key in ("staging", "complete", "resume_plain", "resume_mask"):
+        # Check only what the entry actually hard-codes (the staging area).
+        # The dione resume addresses are not in the source: frc1_variant
+        # passes them from this row, so they cannot disagree.
+        for key in ("staging",):
             want = equ.get(key.upper())
             if want is not None and t[key] != want:
                 raise SystemExit(

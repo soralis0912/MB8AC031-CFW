@@ -110,6 +110,16 @@ struct board {
     unsigned            ts_in0;
     unsigned            ts_in1;
     unsigned char       ev_ts;
+    /* dione front-end power (fe_dione.c): bits of the high half-words of
+     * 0x00F10014 (fe_sel: the pins driven) and 0x00F10018 (fe_dat: their
+     * levels).  fe_reset is the bit of fe_dat that holds the front end in
+     * reset while it is 0; 0 when the board has none.  Bits outside
+     * fe_sel | fe_dat are left as they are.  ev_fe != EV_MEASURED and
+     * I2CXFER refuses with FW_ENOTIMPL. */
+    unsigned short      fe_sel;
+    unsigned short      fe_dat;
+    unsigned short      fe_reset;
+    unsigned char       ev_fe;
 };
 
 #define CARD_UNKNOWN    0xffu

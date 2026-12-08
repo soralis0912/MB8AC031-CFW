@@ -4,7 +4,8 @@
  * macOS (CryptoTokenKit's com.apple.ifdreader) loads third-party IFD
  * bundles from /usr/local/libexec/SmartCardServices/drivers and hands a
  * USB device to the one whose Info.plist lists its vendor and product id.
- * This bundle claims 04bb:053a (GV-M2TV) and 06b8:103b (PIX-DT295).
+ * This bundle claims 04bb:053a (GV-M2TV), 06b8:103b (PIX-DT295) and
+ * 054c:04b2 (torne).
  * README.md says how to build and install.
  *
  * Layers:
@@ -248,6 +249,8 @@ static int slot_open(struct slot *s)
         return -1;
     if (card_arm_env() == NULL)
         s->link.arm = s->arm_core;
+    if (s->link.dev != NULL && s->link.dev->card_pulls)
+        s->pr.removable = 1;
     return 0;
 }
 
@@ -646,7 +649,7 @@ RESPONSECODE IFDHICCPresence(DWORD Lun)
 
             dev_end(s);
             answered = r == FRQ1_ST_OK;
-            present = answered && (event & CARD_EVENT_PRESENT);
+            present = answered && card_present(&s->link, event);
             if (present && !held)
                 LOG("card present: CARD_EVENT %08x stage %u", event, stage);
             else if (answered && !present && held)
