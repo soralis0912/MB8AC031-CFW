@@ -1,0 +1,13 @@
+# Keep the SHA-pinned actions in .github/workflows/ up to date.  Each
+# update is a pull request that changes the SHA and the version comment.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
