@@ -65,6 +65,8 @@ typedef volatile unsigned char *frame_t;
 #define CMD_CNR                 0x21u
 
 #define CMD_STREAM              0x30u   /* the stream                      */
+/* STREAM arg1 on PIX-DT295: retry a busy USB FIFO within the request. */
+#define FRQ1_STREAM_DT295_WAIT  0x44543202u
 
 /* Ours for bring-up work (main/probe.c): read and write the chip, arm
  * the capture ring, ask the I2C bus who is there.  Nothing on the host side but our own tools

@@ -18,9 +18,8 @@
  *
  * The host therefore sets the pace.  It says how many bursts to try in one
  * request (arg0), which is how it trades latency against the number of
- * control transfers; we stop early the moment there is nothing ready,
- * because spinning on an empty ring would hold off the request that wants
- * to stop us.
+ * control transfers.  The host may request a short wait for FIFO space,
+ * but we never spin for input or wait indefinitely inside a control transfer.
  *
  * A COUNT, NOT A DEADLINE.  A millisecond budget is something this
  * firmware cannot honour: there is no clock here (fe.c has the
@@ -50,6 +49,7 @@
 
 #define SR_BURSTS_MAX   64u     /* 32 KiB a request, the host's ceiling  */
 #define SR_BURSTS_DEF   8u      /* what a 0 argument means               */
+#define SR_FIFO_RETRIES 256u    /* extra status reads per busy burst     */
 
 static unsigned running;
 
@@ -120,6 +120,7 @@ int stream_start(frame_t f)
     unsigned bursts = 0;
     unsigned bytes = 0;
     unsigned flags = 0;
+    unsigned retries = 0;
     unsigned sent;
     int rc, last = FW_OK;
     unsigned i;
@@ -127,6 +128,9 @@ int stream_start(frame_t f)
     /* dione has its own capture block and its own ring rules. */
     if (fw_is_dione())
         return dione_stream(f);
+
+    if (frq1_be32(f, FR_ARG1) == FRQ1_STREAM_DT295_WAIT)
+        retries = SR_FIFO_RETRIES;
 
     for (i = 0; i < 40u; i++)
         f[FR_DATA + i] = 0;
@@ -156,7 +160,7 @@ int stream_start(frame_t f)
 
     if (rc == FW_OK) {
         for (i = 0; i < want; i++) {
-            rc = tsout_push(&sent);
+            rc = tsout_push(&sent, retries);
             if (rc != FW_OK) {
                 last = rc;
                 if (rc == FW_EAGAIN)

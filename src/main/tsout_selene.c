@@ -69,7 +69,7 @@ int tsout_ready(int *ready)
  * cannot take words back, so the burst starts only when the endpoint is
  * ready and the ring holds 512 bytes of packets.
  */
-int tsout_push(unsigned *bytes)
+int tsout_push(unsigned *bytes, unsigned retries)
 {
     unsigned avail, sent = 0, done = 0, want;
     int rc;
@@ -78,8 +78,13 @@ int tsout_push(unsigned *bytes)
         *bytes = 0;
     if (!status)
         return FW_EIO;
-    if (!usb_ep_ready(status))
-        return FW_EAGAIN;
+    /* A short USB scheduling gap need not end the entire STREAM request.
+     * Zero retries keeps the original single status read. */
+    while (!usb_ep_ready(status)) {
+        if (!retries)
+            return FW_EAGAIN;
+        --retries;
+    }
 
     /* Whole packets that can also be given back as whole records. */
     avail = ring_avail();

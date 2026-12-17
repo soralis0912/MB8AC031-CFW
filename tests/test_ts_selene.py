@@ -23,6 +23,7 @@ What this checks
     for; the report says running, synced, the bursts and the bytes, and
     the FIFO got the packets
   * A second frame does not bring the path up again
+  * FIFO retries are bounded and apply only to the requesting frame
   * STOP runs the stop once
   * On the image built for no device, STREAM answers FW_ENOTIMPL and
     writes nothing to the TS blocks
@@ -96,6 +97,7 @@ class Block:
 
     def __init__(self, straps=0, ready=True, capture=None):
         self.regs = {STRAPS: straps, EP_STATUS: 4 if ready else 0}
+        self.busy_reads = 0
         self.log = []
         self.capture = capture          # test_ring_selene.Capture, or None
 
@@ -103,6 +105,9 @@ class Block:
         if self.capture is not None and 0x01902000 <= a < 0x01903000:
             return self.capture(a, width, v)
         if v is None:
+            if a == EP_STATUS and self.busy_reads:
+                self.busy_reads -= 1
+                return 0
             if a == STRAPS and width == 4:
                 return self.regs[STRAPS] << 16
             return self.regs.get(a, 0)
@@ -174,7 +179,7 @@ def main():
                         if x == EP_FIFO)
 
     r, hw, err = burst_run(ready=False)
-    rv = r.call("tsout_push", [0])[0] if not err else err
+    rv = r.call("tsout_push", [0, 0])[0] if not err else err
     ok(rv == FW_EAGAIN and not fifo_bytes(hw.log),
        "busy endpoint: FW_EAGAIN, FIFO untouched", f"{rv}")
 
@@ -185,7 +190,7 @@ def main():
         sent = b""
         for k in range(2):
             hw.log.clear()
-            rv, _, _ = r.call("tsout_push", [0])
+            rv, _, _ = r.call("tsout_push", [0, 0])
             got = fifo_bytes(hw.log)
             want = packets[512 * k:512 * (k + 1)]
             tail = [(x, v) for x, v, w in hw.log if x != EP_FIFO]
@@ -215,7 +220,7 @@ def main():
         sent = b""
         for k in range(2):
             hw.log.clear()
-            rv, _, _ = r.call("tsout_push", [0])
+            rv, _, _ = r.call("tsout_push", [0, 0])
             sent += fifo_bytes(hw.log)
         ok(rv == FW_OK and sent == pk[:1024],
            f"first record at {shift}: two bursts, the same bytes",
@@ -226,7 +231,7 @@ def main():
     r = Run(img, sym, hw, ring=ring_bytes(LENGTH, 0, n_records=2))
     for name in ("ring_init", "ring_sync", "tsout_init"):
         r.call(name)
-    rv, _, _ = r.call("tsout_push", [0])
+    rv, _, _ = r.call("tsout_push", [0, 0])
     ok(rv == FW_EAGAIN and not fifo_bytes(hw.log),
        "under a burst in the ring: FW_EAGAIN, FIFO untouched", f"rv {rv}")
 
@@ -244,9 +249,9 @@ def main():
         r.e.write(M_RING_PHYS, big)
         return r, hw, cap
 
-    def frame(r, cmd, arg0=0):
+    def frame(r, cmd, arg0=0, arg1=0):
         f = bytearray(64)
-        struct.pack_into(">6I", f, 0, 0x46525131, 1, cmd, 0, arg0, 0)
+        struct.pack_into(">6I", f, 0, 0x46525131, 1, cmd, 0, arg0, arg1)
         r.e.write(FRAME, bytes(f))
         r.call("frq1_dispatch", [FRAME])
         return bytes(r.e.ld(FRAME + i, 1) for i in range(64))
@@ -275,6 +280,29 @@ def main():
        f"{len(again)} bring-up writes")
     ok(fifo_bytes(hw.log) == pk2[1024:1536], "  carries on from the first",
        "")
+
+    # The first read and all 256 retries see a full FIFO.  The next
+    # request can still send exactly the bytes this one left behind.
+    wait = 0x44543202
+    hw.log.clear()
+    hw.busy_reads = 257
+    d = frame(r, 0x30, 1, wait)[24:]
+    ok(hw.busy_reads == 0 and not fifo_bytes(hw.log) and
+       struct.unpack_from(">i", d, 16)[0] == FW_EAGAIN,
+       "STREAM: stop after 256 retries without touching the FIFO")
+    hw.busy_reads = 256
+    d = frame(r, 0x30, 1, wait)[24:]
+    ok(struct.unpack_from(">I", d, 8)[0] == 512 and
+       fifo_bytes(hw.log) == pk2[1536:2048],
+       "STREAM: send on the last retry without losing the packet boundary")
+    for arg1 in (0, wait ^ 1):
+        hw.log.clear()
+        hw.busy_reads = 1
+        d = frame(r, 0x30, 1, arg1)[24:]
+        ok(not fifo_bytes(hw.log) and
+           struct.unpack_from(">i", d, 16)[0] == FW_EAGAIN,
+           f"STREAM: no retry for arg1={arg1:#x} after a wait request")
+
     hw.log.clear()
     cap.writes.clear()
     frame(r, 0x12)

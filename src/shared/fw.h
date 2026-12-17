@@ -77,7 +77,7 @@ int ring_consume(unsigned n);
 int ring_to_fifo(unsigned off, unsigned n, unsigned fifo);
 int tsout_init(void);
 int tsout_ready(int *ready);
-int tsout_push(unsigned *bytes);
+int tsout_push(unsigned *bytes, unsigned retries);
 int stream_init(void);
 int stream_start(frame_t f);
 int stream_stop(void);
